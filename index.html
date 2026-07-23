@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Dumpling Run</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #000; display: flex; justify-content: center; align-items: center; width: 100vw; height: 100vh; overflow: hidden; touch-action: none; }
+        #game-container { width: 100%; height: 100%; }
+        canvas { display: block; margin: 0 auto; }
+    </style>
+</head>
+<body>
+    <div id="game-container"></div>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+    <script>
+        const CONFIG = {
+            WIDTH: 1280, HEIGHT: 720,
+            COLORS: { COMMON: 0x9b9b9b, UNCOMMON: 0x1eff00, RARE: 0x0070dd, EPIC: 0xa335ee, LEGENDARY: 0xff8000, MYTHIC: 0xff3366 },
+            RARITY_NAMES: ['Common','Uncommon','Rare','Epic','Legendary','Mythic'],
+            DUMPLINGS: [
+                { id:0, rarity:'Common' },{ id:1, rarity:'Common' },{ id:2, rarity:'Common' },{ id:3, rarity:'Common' },{ id:4, rarity:'Common' },
+                { id:5, rarity:'Common' },{ id:6, rarity:'Common' },{ id:7, rarity:'Common' },{ id:8, rarity:'Common' },{ id:9, rarity:'Common' },
+                { id:10, rarity:'Uncommon' },{ id:11, rarity:'Uncommon' },{ id:12, rarity:'Uncommon' },{ id:13, rarity:'Uncommon' },
+                { id:14, rarity:'Uncommon' },{ id:15, rarity:'Uncommon' },{ id:16, rarity:'Uncommon' },{ id:17, rarity:'Uncommon' },
+                { id:18, rarity:'Rare' },{ id:19, rarity:'Rare' },{ id:20, rarity:'Rare' },{ id:21, rarity:'Rare' },{ id:22, rarity:'Rare' },{ id:23, rarity:'Rare' },
+                { id:24, rarity:'Epic' },{ id:25, rarity:'Epic' },{ id:26, rarity:'Epic' },
+                { id:27, rarity:'Legendary' },{ id:28, rarity:'Legendary' },{ id:29, rarity:'Mythic' }
+            ],
+            BOXES: [
+                { id:'basic', name:'Обычная', price:100, color:0x888888, chances:[80,15,5,0,0,0] },
+                { id:'premium', name:'Премиум', price:300, color:0x44aa44, chances:[50,30,15,5,0,0] },
+                { id:'epic', name:'Эпическая', price:800, color:0x9933cc, chances:[20,30,30,15,5,0] },
+                { id:'legendary', name:'Легендарная', price:2000, color:0xff8800, chances:[0,10,25,35,25,5] },
+                { id:'mythic', name:'Мифическая', price:5000, color:0xff3366, chances:[0,0,10,25,35,30] },
+                { id:'secret', name:'Секретная', price:15000, color:0xffdd00, chances:[0,0,0,10,30,60] }
+            ],
+            DAILY_REWARDS: [
+                { day:1, coins:100 },{ day:2, coins:150 },{ day:3, box:'basic' },{ day:4, coins:200 },{ day:5, box:'premium' },
+                { day:6, coins:250 },{ day:7, coins:300 },{ day:8, coins:350 },{ day:9, box:'epic' },{ day:10, coins:400 },
+                { day:11, coins:450 },{ day:12, box:'premium' },{ day:13, coins:500 },{ day:14, coins:550 },
+                { day:15, coins:600 },{ day:16, box:'legendary' },{ day:17, coins:700 },{ day:18, coins:800 },
+                { day:19, box:'epic' },{ day:20, coins:900 },{ day:21, coins:1000 },{ day:22, coins:1100 },
+                { day:23, box:'mythic' },{ day:24, coins:1200 },{ day:25, coins:1300 },{ day:26, box:'legendary' },
+                { day:27, coins:1500 },{ day:28, coins:1700 },{ day:29, coins:2000 },{ day:30, box:'secret' }
+            ],
+            MAPS: [
+                { id:0, name:'Лето', bg:'bg_runner', ground:'ground', obsPrefix:'obs_', unlockScore:0 },
+                { id:1, name:'Зима', bg:'bg_runner2', ground:'ground2', obsPrefix:'obs2_', unlockScore:5000 },
+                { id:2, name:'Вулкан', bg:'bg_runner3', ground:'ground3', obsPrefix:'obs3_', unlockScore:7500 },
+                { id:3, name:'Космос', bg:'bg_runner4', ground:'ground4', obsPrefix:'obs4_', unlockScore:10000 },
+                { id:4, name:'Океан', bg:'bg_runner5', ground:'ground5', obsPrefix:'obs5_', unlockScore:12500 }
+            ],
+            ACHIEVEMENTS: [
+                { id:1, name:'Первый пельмень', desc:'Откройте 1 пельмень', reward:100, check: s => s.totalOpened >= 1 },
+                { id:2, name:'Коллекционер', desc:'Откройте 10 пельменей', reward:150, check: s => s.totalOpened >= 10 },
+                { id:3, name:'Фанатик', desc:'Откройте 30 пельменей', reward:200, check: s => s.totalOpened >= 30 },
+                { id:4, name:'Мастер коробок', desc:'Купите 5 коробок', reward:150, check: s => s.boxesOpened >= 5 },
+                { id:5, name:'Эпическая удача', desc:'Найдите эпический', reward:150, check: s => s.epicFound },
+                { id:6, name:'Легендарный миг', desc:'Найдите легендарный', reward:200, check: s => s.legendaryFound },
+                { id:7, name:'Мифический сюрприз', desc:'Найдите мифический', reward:200, check: s => s.mythicFound },
+                { id:8, name:'Бегун', desc:'500 очков в раннере', reward:100, check: s => s.runnerHighscore >= 500 },
+                { id:9, name:'Половина коллекции', desc:'Соберите 15 пельменей', reward:150, check: s => s.uniqueOpened >= 15 },
+                { id:10, name:'Полная коллекция', desc:'Соберите всех 30', reward:200, check: s => s.uniqueOpened >= 30 },
+                { id:11, name:'Марафонец', desc:'2000 очков в раннере', reward:150, check: s => s.runnerHighscore >= 2000 },
+                { id:12, name:'Зима близко', desc:'Достигните 2 карты', reward:150, check: s => s.runnerHighscore >= 5000 },
+                { id:13, name:'Горячие ноги', desc:'Достигните 3 карты', reward:200, check: s => s.runnerHighscore >= 7500 },
+                { id:14, name:'Космонавт', desc:'Достигните 4 карты', reward:200, check: s => s.runnerHighscore >= 10000 },
+                { id:15, name:'Глубоководный', desc:'Достигните 5 карты', reward:200, check: s => s.runnerHighscore >= 12500 }
+            ]
+        };
+
+        const SKINS_LIST = CONFIG.DUMPLINGS.map((d, i) => ({
+            id: i === 0 ? 'default' : 'skin_' + i,
+            rarity: d.rarity,
+            color: CONFIG.COLORS[d.rarity.toUpperCase()]
+        }));
+
+        // ====== SAVE MANAGER ======
+        class SaveManager {
+            constructor() {
+                this.defaultData = {
+                    coins:500, totalOpened:0, boxesOpened:0, uniqueOpened:0, collection:{}, achievements:{},
+                    achievementsClaimed:{}, loginStreak:0, lastLoginDate:null, dailyClaimed:{}, runnerHighscore:0,
+                    runnerJumps:0, runnerGames:0, epicFound:false, legendaryFound:false, mythicFound:false,
+                    equippedSkin:'default', settings:{ music:true, sfx:true },
+                    unlockedMaps:[true, false, false, false, false], adReviveUsed:false
+                };
+                this.data = this.load();
+            }
+            load() { try { const s = localStorage.getItem('dumpling_save'); if (s) return Object.assign({}, this.defaultData, JSON.parse(s)); } catch(e) {} return {...this.defaultData}; }
+            save() { try { localStorage.setItem('dumpling_save', JSON.stringify(this.data)); } catch(e) {} }
+            get(k) { return this.data[k]; } set(k, v) { this.data[k] = v; this.save(); }
+            add(k, v) { this.data[k] += v; this.save(); }
+            unlockMap(id) { if(!this.data.unlockedMaps[id]) { this.data.unlockedMaps[id] = true; this.save(); } }
+            lockMap(id) { if(this.data.unlockedMaps[id]) { this.data.unlockedMaps[id] = false; this.save(); } }
+            isMapUnlockedPermanently(id) { return this.data.runnerHighscore >= CONFIG.MAPS[id].unlockScore; }
+            claimAchievement(id) { if(!this.data.achievementsClaimed[id]) { this.data.achievementsClaimed[id] = true; this.save(); } }
+            addOpened(d) {
+                this.data.totalOpened++;
+                if (!this.data.collection[d.id]) { this.data.collection[d.id] = { count:0, firstDate:Date.now() }; this.data.uniqueOpened++; }
+                this.data.collection[d.id].count++;
+                if (d.rarity === 'Epic') this.data.epicFound = true;
+                if (d.rarity === 'Legendary') this.data.legendaryFound = true;
+                if (d.rarity === 'Mythic') this.data.mythicFound = true;
+                this.save();
+            }
+            equipSkin(id) { this.data.equippedSkin = id; this.save(); }
+            getCollection() { return this.data.collection; }
+        }
+        const saveManager = new SaveManager();
+
+        // ====== AUDIO ======
+        class AudioManager {
+            constructor(s) { this.scene = s; try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {} }
+            playTone(f, d, t='sine', v=0.2) {
+                if (!this.ctx || !saveManager.get('settings').sfx) return;
+                const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                o.type = t; o.frequency.setValueAtTime(f, this.ctx.currentTime);
+                g.gain.setValueAtTime(v, this.ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + d);
+                o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + d);
+            }
+            playBuy() { this.playTone(600,0.15,'square',0.2); setTimeout(()=>this.playTone(800,0.15,'square',0.2),150); }
+            playOpen() { this.playTone(400,0.3,'triangle',0.3); }
+            playJump() { this.playTone(250,0.1,'square',0.15); }
+            playButton() { this.playTone(500,0.08,'sine',0.15); }
+            playCollect() { this.playTone(1000,0.2,'sine',0.25); }
+            playDeath() { this.playTone(150,0.3,'sawtooth',0.2); }
+            playRevive() { this.playTone(800,0.5,'sine',0.3); }
+        }
+
+        // ====== EFFECTS ======
+        class Effects {
+            constructor(s) { this.scene = s; }
+            particles(x, y, c, n=25) { for (let i=0; i<n; i++) { const p = this.scene.add.circle(x, y, Phaser.Math.Between(3,8), c, 0.8); this.scene.tweens.add({ targets:p, x:x+Phaser.Math.Between(-120,120), y:y+Phaser.Math.Between(-120,120), alpha:0, scale:0, duration:700, onComplete:()=>p.destroy() }); } }
+            confetti(x, y, n=30) { const colors = [0xff0000,0x00ff00,0x0000ff,0xffff00,0xff00ff,0x00ffff]; for (let i=0; i<n; i++) { const r = this.scene.add.rectangle(x, y, Phaser.Math.Between(6,16), Phaser.Math.Between(4,10), Phaser.Utils.Array.GetRandom(colors), 0.9); this.scene.tweens.add({ targets:r, x:x+Phaser.Math.Between(-180,180), y:y+Phaser.Math.Between(-250,50), angle:Phaser.Math.Between(0,720), alpha:0, duration:1800, onComplete:()=>r.destroy() }); } }
+            screenShake(i=6, d=250) { this.scene.cameras.main.shake(d, i/1000); }
+            floatingText(x, y, t, c='#fff') { const txt = this.scene.add.text(x, y, t, { fontSize:'34px', fontFamily:'Arial', color:c, stroke:'#000', strokeThickness:4, fontStyle:'bold' }).setOrigin(0.5); this.scene.tweens.add({ targets:txt, y:y-150, alpha:0, duration:1500, onComplete:()=>txt.destroy() }); }
+        }
+
+        // ====== UI HELPER (улучшенные кнопки) ======
+        class UIHelper {
+            static createButton(s, x, y, text, cb, w = 380, h = 90, color = 0x4a90e2, fontSize = '28px') {
+                const btn = s.add.container(x, y);
+                const shadow = s.add.rectangle(6, 6, w, h, 0x000000, 0.5);
+                const bgDark = s.add.rectangle(0, 0, w, h, Phaser.Display.Color.IntegerToColor(color).darken(40).color, 1);
+                const bgMain = s.add.rectangle(0, -3, w-6, h-12, color, 1);
+                const shine = s.add.rectangle(0, -h/2+8, w-30, 16, 0xffffff, 0.25);
+                const border = s.add.rectangle(0, 0, w-8, h-8, 0xffffff, 0.2);
+                const innerBorder = s.add.rectangle(0, 0, w-16, h-16, 0xffffff, 0.1);
+                const txt = s.add.text(0, 2, text, { fontSize: fontSize, fontFamily: 'Arial', color: '#ffffff', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5);
+                btn.add([shadow, bgDark, bgMain, shine, border, innerBorder, txt]);
+                bgMain.setInteractive({useHandCursor: true});
+                bgMain.on('pointerover', () => { s.tweens.add({ targets: btn, scaleX: 1.05, scaleY: 1.05, duration: 60 }); bgMain.setFillStyle(Phaser.Display.Color.IntegerToColor(color).brighten(30).color, 1); shine.setAlpha(0.4); });
+                bgMain.on('pointerout', () => { s.tweens.add({ targets: btn, scaleX: 1, scaleY: 1, duration: 60 }); bgMain.setFillStyle(color, 1); shine.setAlpha(0.25); });
+                bgMain.on('pointerdown', () => { s.tweens.add({ targets: btn, scaleX: 0.93, scaleY: 0.93, duration: 30 }); s.audio?.playButton(); });
+                bgMain.on('pointerup', () => { s.tweens.add({ targets: btn, scaleX: 1.05, scaleY: 1.05, duration: 60 }); cb(); });
+                return btn;
+            }
+            static createSmallButton(s, x, y, text, cb, color = 0x27ae60, w = 160, h = 50, fontSize = '18px') {
+                return UIHelper.createButton(s, x, y, text, cb, w, h, color, fontSize);
+            }
+            static createIconButton(s, x, y, icon, cb, size = 55, color = 0x555555) {
+                const btn = s.add.container(x, y);
+                const bg = s.add.circle(0, 0, size/2, color, 1);
+                const border = s.add.circle(0, 0, size/2, 0xffffff, 1).setAlpha(0.2);
+                const txt = s.add.text(0, 0, icon, { fontSize: Math.floor(size*0.55)+'px' }).setOrigin(0.5);
+                btn.add([bg, border, txt]);
+                bg.setInteractive({useHandCursor: true});
+                bg.on('pointerover', () => { s.tweens.add({ targets: btn, scaleX: 1.15, scaleY: 1.15, duration: 60 }); });
+                bg.on('pointerout', () => { s.tweens.add({ targets: btn, scaleX: 1, scaleY: 1, duration: 60 }); });
+                bg.on('pointerdown', () => { s.tweens.add({ targets: btn, scaleX: 0.9, scaleY: 0.9, duration: 30 }); s.audio?.playButton(); });
+                bg.on('pointerup', () => { s.tweens.add({ targets: btn, scaleX: 1.15, scaleY: 1.15, duration: 60 }); cb(); });
+                return btn;
+            }
+        }
+
+        // ====== BOOT SCENE ======
+        class BootScene extends Phaser.Scene {
+            constructor() { super('BootScene'); }
+            preload() {
+                const pb = this.add.graphics();
+                pb.fillStyle(0x333333,1);pb.fillRoundedRect(CONFIG.WIDTH/2-160,CONFIG.HEIGHT/2-30,320,60,16);
+                const lt = this.add.text(CONFIG.WIDTH/2,CONFIG.HEIGHT/2-60,'Загрузка...',{fontSize:'24px',fontFamily:'Arial',color:'#ffdd00'}).setOrigin(0.5);
+                const pt = this.add.text(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,'0%',{fontSize:'22px',fontFamily:'Arial',color:'#fff'}).setOrigin(0.5);
+                this.load.on('progress',v=>{pb.clear();pb.fillStyle(0xffdd00,1);pb.fillRoundedRect(CONFIG.WIDTH/2-150,CONFIG.HEIGHT/2-20,300*v,40,10);pt.setText(Math.floor(v*100)+'%');});
+                this.load.on('complete',()=>{pb.destroy();pt.destroy();lt.destroy();});
+
+                // Пельмени
+                for (let i=0;i<30;i++) {
+                    this.load.image('dumpling_'+i,'assets/dumplings/dumpling_'+i+'.png');
+                    const skinId = i===0?'default':'skin_'+i;
+                    this.load.image('runner_'+skinId,'assets/dumplings/dumpling_'+i+'.png');
+                }
+                // Коробки
+                ['basic','premium','epic','legendary','mythic','secret'].forEach(id=>this.load.image('box_'+id,'assets/boxes/box_'+id+'.png'));
+                // Фоны и препятствия
+                for(let m=0; m<5; m++) {
+                    const bgKey = m===0 ? 'bg_runner' : 'bg_runner'+(m+1);
+                    this.load.image(bgKey, 'assets/runner/'+(m===0?'bg':('bg'+(m+1)))+'.png');
+                }
+                for(let m=0; m<5; m++) {
+                    const prefix = m===0 ? 'obs_' : 'obs'+(m+1)+'_';
+                    for(let i=0; i<5; i++) this.load.image(prefix+i, 'assets/runner/'+prefix+i+'.png');
+                }
+                // UI
+                this.load.image('menu_bg','assets/ui/menu_bg.png');
+                this.load.image('panel_bg','assets/ui/panel_bg.png');
+                this.load.on('loaderror',file=>console.warn('Missing:',file.url));
+            }
+            create() {
+                // Земля (генерируем, если нет)
+                const grounds = [
+                    { key:'ground', color1:0x4CAF50, color2:0x388E3C, color3:0x66BB6A },
+                    { key:'ground2', color1:0xB0E0E6, color2:0x87CEEB, color3:0xE0FFFF },
+                    { key:'ground3', color1:0x444444, color2:0x222222, color3:0x663333 },
+                    { key:'ground4', color1:0x334455, color2:0x223344, color3:0x556677 },
+                    { key:'ground5', color1:0xC2B280, color2:0xA09260, color3:0xD4C490 }
+                ];
+                grounds.forEach(g => {
+                    if(!this.textures.exists(g.key)) {
+                        const gr = this.add.graphics();
+                        gr.fillStyle(g.color1,1);gr.fillRoundedRect(0,0,64,20,4);
+                        gr.fillStyle(g.color2,1);gr.fillRect(0,10,64,10);
+                        gr.fillStyle(g.color3,1);gr.fillRect(0,0,64,4);
+                        gr.lineStyle(1,0xffffff,0.3);
+                        for(let i=4;i<60;i+=8){gr.beginPath();gr.moveTo(i,4);gr.lineTo(i-2,0);gr.strokePath();gr.beginPath();gr.moveTo(i,4);gr.lineTo(i+2,0);gr.strokePath();}
+                        gr.generateTexture(g.key,64,20);gr.destroy();
+                    }
+                });
+                this.scene.start('MenuScene');
+            }
+        }
+
+        // ====== SCROLLABLE BASE ======
+        class ScrollableScene extends Phaser.Scene {
+            enableScroll(h){
+                const c=this.cameras.main;
+                c.setBounds(0,0,CONFIG.WIDTH,h);
+                this.input.on('wheel',(p,g,dx,dy)=>{c.scrollY+=dy*0.5;c.scrollY=Phaser.Math.Clamp(c.scrollY,0,h-CONFIG.HEIGHT);});
+                let d=false,ly;
+                this.input.on('pointerdown',p=>{d=true;ly=p.y;});
+                this.input.on('pointermove',p=>{if(!d)return;c.scrollY+=ly-p.y;c.scrollY=Phaser.Math.Clamp(c.scrollY,0,h-CONFIG.HEIGHT);ly=p.y;});
+                this.input.on('pointerup',()=>{d=false;});
+            }
+        }
+
+        // ====== MENU SCENE ======
+        class MenuScene extends Phaser.Scene {
+            constructor(){super('MenuScene');}
+            create(){
+                this.cameras.main.setBackgroundColor('#1a1a2e');
+                if(this.textures.exists('menu_bg'))this.add.image(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,'menu_bg');
+                this.audio=new AudioManager(this);this.effects=new Effects(this);
+                for(let i=0;i<18;i++){const x=Phaser.Math.Between(0,CONFIG.WIDTH),y=Phaser.Math.Between(0,CONFIG.HEIGHT);if(this.textures.exists('dumpling_0')){const img=this.add.image(x,y,'dumpling_'+Phaser.Math.Between(0,29)).setScale(0.35).setAlpha(0.25);this.tweens.add({targets:img,y:y-80,x:x+30,alpha:0.08,duration:Phaser.Math.Between(3500,6500),yoyo:true,repeat:-1});}}
+                const title=this.add.text(CONFIG.WIDTH/2,70,'Dumpling Run',{fontSize:'68px',fontFamily:'Arial',color:'#ffdd00',fontStyle:'bold',stroke:'#000',strokeThickness:10}).setOrigin(0.5);
+                this.tweens.add({targets:title,y:78,duration:2500,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+                this.coinsText=this.add.text(50,30,'Монеты: '+saveManager.get('coins'),{fontSize:'26px',fontFamily:'Arial',color:'#ffaa00',fontStyle:'bold',stroke:'#000',strokeThickness:5});
+                const highscore = saveManager.get('runnerHighscore')||0;
+                const rc=this.add.container(CONFIG.WIDTH-150,35);
+                rc.add(this.add.rectangle(0,0,250,65,0x000000,0.6).setStrokeStyle(2,0xffdd00));
+                rc.add(this.add.text(0,-15,'РЕКОРД',{fontSize:'15px',fontFamily:'Arial',color:'#ffdd00',fontStyle:'bold',stroke:'#000',strokeThickness:3}).setOrigin(0.5));
+                rc.add(this.add.text(0,12,highscore.toString(),{fontSize:'26px',fontFamily:'Arial',color:'#fff',fontStyle:'bold',stroke:'#000',strokeThickness:4}).setOrigin(0.5));
+                UIHelper.createIconButton(this,CONFIG.WIDTH-55,CONFIG.HEIGHT-55,'⚙',()=>this.scene.start('SettingsScene'),55,0x555555);
+                const sy=210,gap=95;
+                UIHelper.createButton(this,CONFIG.WIDTH/2,sy,'ИГРАТЬ',()=>this.openPlayPanel(),380,90,0x27ae60);
+                UIHelper.createButton(this,CONFIG.WIDTH/2,sy+gap,'МАГАЗИН',()=>this.scene.start('ShopScene'),380,90,0x2980b9);
+                UIHelper.createButton(this,CONFIG.WIDTH/2,sy+gap*2,'СКИНЫ',()=>this.scene.start('SkinsScene'),380,90,0xd35400);
+                UIHelper.createButton(this,CONFIG.WIDTH/2,sy+gap*3,'ДОСТИЖЕНИЯ',()=>this.scene.start('AchievementsScene'),380,90,0xf39c12);
+                UIHelper.createButton(this,CONFIG.WIDTH/2,sy+gap*4,'ЕЖЕДНЕВНАЯ',()=>this.scene.start('DailyRewardScene'),380,90,0x16a085);
+                this.input.on('pointerdown',()=>{if(this.audio.ctx?.state==='suspended')this.audio.ctx.resume();});
+            }
+            openPlayPanel(){
+                const overlay=this.add.rectangle(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,CONFIG.WIDTH,CONFIG.HEIGHT,0x000000,0.85).setInteractive();
+                const panel=this.add.container(CONFIG.WIDTH/2,CONFIG.HEIGHT/2);
+                panel.add(this.add.rectangle(0,0,900,500,0x1a1a3e,0.95).setStrokeStyle(3,0xffdd00));
+                panel.add(this.add.text(0,-210,'ВЫБОР РЕЖИМА',{fontSize:'36px',fontFamily:'Arial',color:'#ffdd00',fontStyle:'bold',stroke:'#000',strokeThickness:5}).setOrigin(0.5));
+
+                // Свободная игра
+                UIHelper.createButton(this,0,-100,'СВОБОДНАЯ ИГРА',()=>{overlay.destroy();panel.destroy();this.scene.start('RunnerScene',{startMap:0,freeMode:true});},420,80,0x27ae60,'26px');
+                panel.add(this.add.text(0,-55,'Все 5 карт по очереди',{fontSize:'15px',fontFamily:'Arial',color:'#aaa'}).setOrigin(0.5));
+
+                // Карты
+                const mapNames=['Лето','Зима','Вулкан','Космос','Океан'];
+                const mapColors=[0x4CAF50,0x87CEEB,0xff4400,0x9933cc,0x0066ff];
+                const unlockedMaps=saveManager.get('unlockedMaps');
+                for(let i=0;i<5;i++){
+                    const mx=-320+i*160;
+                    const card=this.add.container(mx,60);
+                    const isPermUnlocked = saveManager.isMapUnlockedPermanently(i);
+                    const isTempUnlocked = unlockedMaps[i] && !isPermUnlocked;
+                    const cardBg=this.add.rectangle(0,0,140,160,unlockedMaps[i]?mapColors[i]:0x333333,0.9).setStrokeStyle(2,unlockedMaps[i]?0xffdd00:0x666666);
+                    card.add(cardBg);
+                    card.add(this.add.text(0,-50,mapNames[i],{fontSize:'18px',fontFamily:'Arial',color:'#fff',fontStyle:'bold'}).setOrigin(0.5));
+                    card.add(this.add.text(0,-25,CONFIG.MAPS[i].unlockScore+'+',{fontSize:'14px',fontFamily:'Arial',color:'#ffdd00'}).setOrigin(0.5));
+                    if(unlockedMaps[i]){
+                        card.add(this.add.text(0,20,'ИГРАТЬ',{fontSize:'14px',fontFamily:'Arial',color:'#4caf50',fontStyle:'bold'}).setOrigin(0.5));
+                        cardBg.setInteractive({useHandCursor:true});
+                        cardBg.on('pointerdown',()=>{overlay.destroy();panel.destroy();this.scene.start('RunnerScene',{startMap:i,freeMode:false});});
+                    }else{
+                        card.add(this.add.text(0,10,'РЕКЛАМА',{fontSize:'13px',fontFamily:'Arial',color:'#ff8800',fontStyle:'bold'}).setOrigin(0.5));
+                        cardBg.setInteractive({useHandCursor:true});
+                        cardBg.on('pointerdown',()=>{
+                            saveManager.unlockMap(i); // временно открываем
+                            overlay.destroy();panel.destroy();
+                            this.scene.start('RunnerScene',{startMap:i,freeMode:false});
+                        });
+                    }
+                    panel.add(card);
+                }
+                panel.add(UIHelper.createSmallButton(this,0,210,'ЗАКРЫТЬ',()=>{overlay.destroy();panel.destroy();},0xe74c3c));
+                panel.setScale(0);
+                this.tweens.add({targets:panel,scaleX:1,scaleY:1,duration:300,ease:'Back.easeOut'});
+            }
+            update(){this.coinsText.setText('Монеты: '+saveManager.get('coins'));}
+        }
+
+        // ====== SHOP ======
+        class ShopScene extends ScrollableScene {
+            constructor(){super('ShopScene');}
+            create(){
+                this.cameras.main.setBackgroundColor('#16213e');
+                if(this.textures.exists('panel_bg'))this.add.image(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,'panel_bg');
+                this.audio=new AudioManager(this);
+                this.add.text(CONFIG.WIDTH/2,40,'МАГАЗИН',{fontSize:'44px',fontFamily:'Arial',color:'#fff',fontStyle:'bold',stroke:'#000',strokeThickness:5}).setOrigin(0.5);
+                this.coinsText=this.add.text(20,20,'Монеты: '+saveManager.get('coins'),{fontSize:'24px',fontFamily:'Arial',color:'#ffaa00',fontStyle:'bold',stroke:'#000',strokeThickness:3});
+                let y=120;
+                CONFIG.BOXES.forEach((box,i)=>{
+                    const card=this.add.container(CONFIG.WIDTH/2,y);
+                    card.add([this.add.rectangle(4,4,1000,130,0x000000,0.5),this.add.rectangle(0,0,1000,130,box.color,0.9).setStrokeStyle(3,0xffffff,0.8),this.add.image(-430,-10,'box_'+box.id).setScale(0.7),this.add.text(-340,-45,box.name,{fontSize:'26px',fontFamily:'Arial',color:'#fff',fontStyle:'bold',stroke:'#000',strokeThickness:4}),this.add.text(-340,5,box.price+' монет',{fontSize:'22px',fontFamily:'Arial',color:'#ffaa00',fontStyle:'bold'}),UIHelper.createSmallButton(this,320,-10,'КУПИТЬ',()=>this.buyBox(i),0x2ecc71),UIHelper.createSmallButton(this,320,35,'РЕКЛАМА',()=>this.adBox(i),0xff8800)]);
+                    y+=150;
+                });
+                this.enableScroll(y+50);
+                const backBtn = UIHelper.createSmallButton(this,120,CONFIG.HEIGHT-40,'НАЗАД',()=>this.scene.start('MenuScene'),0xe74c3c).setScrollFactor(0).setDepth(1000);
+            }
+            buyBox(i){const box=CONFIG.BOXES[i];if(saveManager.get('coins')<box.price)return;saveManager.add('coins',-box.price);saveManager.add('boxesOpened',1);this.audio.playBuy();this.scene.start('CaseOpenScene',{boxIndex:i});}
+            adBox(i){saveManager.add('boxesOpened',1);this.audio.playBuy();this.scene.start('CaseOpenScene',{boxIndex:i});}
+        }
+
+        // ====== CASE OPEN ======
+        class CaseOpenScene extends Phaser.Scene {
+            constructor(){super('CaseOpenScene');}
+            init(d){this.boxIndex=d.boxIndex??0;this.box=CONFIG.BOXES[this.boxIndex];}
+            create(){
+                this.cameras.main.setBackgroundColor('#0f3460');this.audio=new AudioManager(this);this.effects=new Effects(this);
+                this.add.text(CONFIG.WIDTH/2,100,'ОТКРЫТИЕ...',{fontSize:'44px',fontFamily:'Arial',color:'#ffdd00',fontStyle:'bold',stroke:'#000',strokeThickness:5}).setOrigin(0.5);
+                if(this.textures.exists('box_'+this.box.id))this.boxSprite=this.add.image(CONFIG.WIDTH/2,CONFIG.HEIGHT/2-50,'box_'+this.box.id).setScale(2.5);
+                else this.boxSprite=this.add.rectangle(CONFIG.WIDTH/2,CONFIG.HEIGHT/2-50,140,140,this.box.color,1);
+                this.glow=this.add.circle(CONFIG.WIDTH/2,CONFIG.HEIGHT/2-50,90,this.box.color,0.3);
+                this.tweens.add({targets:this.glow,scaleX:1.6,scaleY:1.6,alpha:0.1,duration:800,yoyo:true,repeat:-1});
+                this.time.delayedCall(600,()=>this.startAnimation());
+            }
+            startAnimation(){
+                this.audio.playOpen();
+                this.tweens.chain({targets:this.boxSprite,tweens:[{x:CONFIG.WIDTH/2-15,duration:80,yoyo:true,repeat:12},{y:CONFIG.HEIGHT/2-240,duration:400,ease:'Bounce.easeOut'},{scaleX:3,scaleY:3,duration:200,yoyo:true},{alpha:0,duration:200,delay:100}],onComplete:()=>{this.glow.destroy();this.showReward();}});
+                this.effects.screenShake(7,800);
+            }
+            showReward(){
+                const x=CONFIG.WIDTH/2,y=CONFIG.HEIGHT/2;
+                const d=this.getRandomDumpling();
+                this.effects.particles(x,y,CONFIG.COLORS[d.rarity.toUpperCase()],60);
+                this.effects.confetti(x,y,50);
+                const card=this.add.container(x,y);
+                card.add([this.add.rectangle(0,0,300,220,CONFIG.COLORS[d.rarity.toUpperCase()],0.95).setStrokeStyle(3,0xffffff,0.9),this.add.image(0,-30,'dumpling_'+d.id).setScale(2.5),this.add.text(0,55,d.rarity,{fontSize:'28px',fontFamily:'Arial',color:'#fff',fontStyle:'bold',stroke:'#000',strokeThickness:4}).setOrigin(0.5)]);
+                card.setScale(0);
+                this.tweens.add({targets:card,scaleX:1,scaleY:1,duration:600,ease:'Back.easeOut'});
+                saveManager.addOpened(d);
+                saveManager.add('coins',30);
+                this.audio.playCollect();
+                UIHelper.createButton(this,CONFIG.WIDTH/2,CONFIG.HEIGHT-100,'ПРОДОЛЖИТЬ',()=>this.scene.start('MenuScene'),320,75,0x2ecc71);
+            }
+            getRandomDumpling(){const ch=this.box.chances,ra=CONFIG.RARITY_NAMES,rd=Math.random()*100;let c=0;for(let i=0;i<ch.length;i++){c+=ch[i];if(rd<c){return Phaser.Utils.Array.GetRandom(CONFIG.DUMPLINGS.filter(d=>d.rarity===ra[i]));}}return CONFIG.DUMPLINGS[0];}
+        }
+
+        // ====== SKINS ======
+        class SkinsScene extends ScrollableScene {
+            constructor(){super('SkinsScene');}
+            create(){
+                this.cameras.main.setBackgroundColor('#1e1e2f');
+                if(this.textures.exists('panel_bg'))this.add.image(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,'panel_bg');
+                this.add.text(CONFIG.WIDTH/2,40,'СКИНЫ',{fontSize:'44px',fontFamily:'Arial',color:'#fff',fontStyle:'bold',stroke:'#000',strokeThickness:5}).setOrigin(0.5);
+                this.add.text(CONFIG.WIDTH/2,80,saveManager.get('uniqueOpened')+'/'+SKINS_LIST.length,{fontSize:'24px',fontFamily:'Arial',color:'#ccc',fontStyle:'bold'}).setOrigin(0.5);
+                const col=saveManager.getCollection(),cols=6,cw=180,ch=190,sx=160,sy=130;
+                let maxY=0;
+                SKINS_LIST.forEach((s,i)=>{
+                    const cx=sx+(i%cols)*cw,cy=sy+Math.floor(i/cols)*ch;if(cy+ch>maxY)maxY=cy+ch;
+                    const op=col[s.id==='default'?0:parseInt(s.id.split('_')[1])];
+                    const eq=saveManager.get('equippedSkin')===s.id;
+                    const card=this.add.container(cx,cy);
+                    const bg=this.add.rectangle(0,0,150,170,op?CONFIG.COLORS[s.rarity.toUpperCase()]:0x333333,0.9).setStrokeStyle(3,eq?0x00ff00:op?0xffffff:0x555555);
+                    if(this.textures.exists('runner_'+s.id)){const img=this.add.image(0,-15,'runner_'+s.id).setScale(1.4).setAlpha(op?1:0.25);card.add(img);}
+                    card.add([bg,this.add.text(0,55,s.rarity,{fontSize:'15px',fontFamily:'Arial',color:'#ccc',fontStyle:'bold'}).setOrigin(0.5)]);
+                    if(op){bg.setInteractive({useHandCursor:true});bg.on('pointerdown',()=>{saveManager.equipSkin(s.id);this.scene.restart();});}
+                    else card.add(this.add.text(0,0,'ЗАКРЫТ',{fontSize:'15px',fontFamily:'Arial',color:'#ff4444',fontStyle:'bold'}).setOrigin(0.5));
+                });
+                this.enableScroll(maxY+60);
+                UIHelper.createSmallButton(this,120,CONFIG.HEIGHT-40,'НАЗАД',()=>this.scene.start('MenuScene'),0xe74c3c).setScrollFactor(0).setDepth(1000);
+            }
+        }
+
+        // ====== RUNNER ======
+        class RunnerScene extends Phaser.Scene {
+            constructor(){super('RunnerScene');}
+            init(data){this.startMapId=data?.startMap||0;this.freeMode=data?.freeMode||false;}
+            create(){
+                this.currentMapId=this.startMapId;
+                this.mapConfig=CONFIG.MAPS[this.currentMapId];
+                this.cameras.main.setBackgroundColor('#87CEEB');
+                this.bgLayers=[];this.groundLayers=[];this.obstacleGroups=[];this.spawnTimers=[];
+                for(let i=0;i<5;i++){
+                    const map=CONFIG.MAPS[i];
+                    const bg=this.add.image(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,map.bg).setAlpha(i===this.currentMapId?1:0);
+                    const ground=this.add.tileSprite(CONFIG.WIDTH/2,CONFIG.HEIGHT-30,CONFIG.WIDTH,60,map.ground).setAlpha(i===this.currentMapId?1:0);
+                    this.physics.add.existing(ground,true);ground.body.setSize(CONFIG.WIDTH,30);ground.body.setOffset(0,30);
+                    const obsGroup=this.physics.add.group();
+                    // Увеличенная задержка, чтобы препятствия не частили
+                    const delay = Math.max(1200, 2400 - i*300);
+                    const timer=this.time.addEvent({delay:delay,callback:()=>this.spawnObstacle(obsGroup,map.obsPrefix,i),callbackScope:this,loop:true,paused:i!==this.currentMapId});
+                    this.bgLayers.push(bg);this.groundLayers.push(ground);this.obstacleGroups.push(obsGroup);this.spawnTimers.push(timer);
+                }
+                this.audio=new AudioManager(this);this.effects=new Effects(this);
+                this.gameSpeed=280;this.score=0;this.isAlive=true;this.jumpCount=0;this.lastRewardScore=0;this.adReviveUsed=false;
+                if(this.freeMode){this.mapChangeScores=[5000,7500,10000,12500];this.nextMapIndex=this.currentMapId+1;}else{this.mapChangeScores=[];this.nextMapIndex=5;}
+                const skinId=saveManager.get('equippedSkin')||'default';
+                if(this.textures.exists('runner_'+skinId))this.runner=this.physics.add.sprite(150,CONFIG.HEIGHT-100,'runner_'+skinId).setScale(1.2);
+                else this.runner=this.physics.add.rectangle(150,CONFIG.HEIGHT-100,50,60,0xffdd00,1);
+                this.runner.setCollideWorldBounds(true);this.runner.body.setSize(50,60);this.runner.body.setOffset(7,4);
+                this.groundLayers.forEach(g=>this.physics.add.collider(this.runner,g));
+                this.cursors=this.input.keyboard.createCursorKeys();this.spaceKey=this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+                this.input.on('pointerdown',()=>this.jump());
+                this.scoreText=this.add.text(20,20,'Счёт: 0',{fontSize:'30px',fontFamily:'Arial',color:'#000',fontStyle:'bold',stroke:'#fff',strokeThickness:4});
+                this.mapText=this.add.text(CONFIG.WIDTH/2,20,this.mapConfig.name+(this.freeMode?' (Свободная)':''),{fontSize:'20px',fontFamily:'Arial',color:'#fff',fontStyle:'bold',stroke:'#000',strokeThickness:4}).setOrigin(0.5,0);
+                this.coinText=this.add.text(CONFIG.WIDTH-20,20,'Монеты: '+saveManager.get('coins'),{fontSize:'22px',fontFamily:'Arial',color:'#ffaa00',fontStyle:'bold',stroke:'#000',strokeThickness:4}).setOrigin(1,0);
+                this.coinRateText=this.add.text(CONFIG.WIDTH-20,50,'+15',{fontSize:'16px',fontFamily:'Arial',color:'#ffdd00',fontStyle:'bold',stroke:'#000',strokeThickness:3}).setOrigin(1,0);
+                if(this.freeMode&&this.nextMapIndex<5){this.nextMapText=this.add.text(CONFIG.WIDTH/2,50,'След. карта: '+CONFIG.MAPS[this.nextMapIndex].name,{fontSize:'16px',fontFamily:'Arial',color:'#ff8800',fontStyle:'bold',stroke:'#000',strokeThickness:3}).setOrigin(0.5,0);}
+                // для одиночной игры запоминаем, была ли карта открыта навсегда
+                this.isPermanentUnlock = saveManager.isMapUnlockedPermanently(this.currentMapId);
+            }
+            jump(){if(!this.isAlive)return;if(this.runner.body.touching.down){this.runner.setVelocityY(-500);this.audio.playJump();this.jumpCount++;}}
+            spawnObstacle(group,prefix,mapId){if(!this.isAlive)return;if(mapId!==this.currentMapId)return;const obs=group.create(CONFIG.WIDTH+50,CONFIG.HEIGHT-60,prefix+Phaser.Math.Between(0,4));obs.setVelocityX(-this.gameSpeed);obs.setImmovable(true);obs.body.allowGravity=false;obs.setScale(1.0);obs.body.setSize(40,50);obs.body.setOffset(12,7);}
+            update(time,delta){
+                if(!this.isAlive)return;
+                this.gameSpeed+=0.15;
+                this.groundLayers.forEach(g=>g.tilePositionX+=this.gameSpeed*delta/1000);
+                this.score+=delta*this.gameSpeed/5000;
+                const cs=Math.floor(this.score);this.scoreText.setText('Счёт: '+cs);
+                if(this.freeMode&&this.nextMapIndex<5&&cs>=this.mapChangeScores[this.nextMapIndex-1]){this.transitionToMap(this.nextMapIndex);this.nextMapIndex++;if(this.nextMapIndex<5&&this.nextMapText)this.nextMapText.setText('След. карта: '+CONFIG.MAPS[this.nextMapIndex].name);else if(this.nextMapText)this.nextMapText.setText('Все карты пройдены!');}
+                let coinReward=15;if(cs>=10000)coinReward=35;else if(cs>=6000)coinReward=25;
+                this.coinRateText.setText('+'+coinReward);
+                if(cs>0&&cs%250===0&&cs!==this.lastRewardScore){this.lastRewardScore=cs;saveManager.add('coins',coinReward);this.coinText.setText('Монеты: '+saveManager.get('coins'));this.effects.floatingText(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,'+'+coinReward+' монет','#ffdd00');this.audio.playCollect();}
+                if(this.cursors.up.isDown||this.spaceKey.isDown)this.jump();
+                this.obstacleGroups.forEach(g=>this.physics.overlap(this.runner,g,this.die,null,this));
+                this.obstacleGroups.forEach(g=>g.getChildren().forEach(o=>{if(o.x<-100)o.destroy();}));
+            }
+            transitionToMap(newMapId){
+                const oldMapId=this.currentMapId;this.currentMapId=newMapId;this.mapConfig=CONFIG.MAPS[newMapId];
+                this.mapText.setText(this.mapConfig.name+(this.freeMode?' (Свободная)':''));
+                this.cameras.main.flash(500,255,200,100);this.effects.screenShake(8,600);
+                this.tweens.add({targets:[this.bgLayers[oldMapId],this.groundLayers[oldMapId]],alpha:0,duration:800});
+                this.tweens.add({targets:[this.bgLayers[newMapId],this.groundLayers[newMapId]],alpha:1,duration:800});
+                this.spawnTimers[oldMapId].paused=true;this.spawnTimers[newMapId].paused=false;
+                this.effects.floatingText(CONFIG.WIDTH/2,CONFIG.HEIGHT/2-100,'НОВАЯ КАРТА: '+this.mapConfig.name,'#ff8800');
+                this.effects.confetti(CONFIG.WIDTH/2,CONFIG.HEIGHT/2);
+                saveManager.add('coins',200);this.coinText.setText('Монеты: '+saveManager.get('coins'));
+            }
+            die(){
+                this.isAlive=false;this.physics.pause();this.audio.playDeath();
+                saveManager.add('runnerGames',1);const finalScore=Math.floor(this.score);
+                if(finalScore>saveManager.get('runnerHighscore'))saveManager.set('runnerHighscore',finalScore);
+                saveManager.add('runnerJumps',this.jumpCount);
+                const hs=saveManager.get('runnerHighscore');
+                if(hs>=5000)saveManager.unlockMap(1);if(hs>=7500)saveManager.unlockMap(2);if(hs>=10000)saveManager.unlockMap(3);if(hs>=12500)saveManager.unlockMap(4);
+                // Если одиночная игра и карта не была открыта навсегда, закрываем её
+                if(!this.freeMode && !this.isPermanentUnlock) {
+                    saveManager.lockMap(this.currentMapId);
+                }
+                this.deathUI=this.add.container(0,0);
+                this.deathUI.add(this.add.rectangle(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,CONFIG.WIDTH,CONFIG.HEIGHT,0x000000,0.7));
+                this.deathUI.add(this.add.text(CONFIG.WIDTH/2,CONFIG.HEIGHT/2-150,'КОНЕЦ ИГРЫ',{fontSize:'52px',fontFamily:'Arial',color:'#ff4444',fontStyle:'bold',stroke:'#000',strokeThickness:10}).setOrigin(0.5));
+                this.deathUI.add(this.add.text(CONFIG.WIDTH/2,CONFIG.HEIGHT/2-80,'Счёт: '+finalScore,{fontSize:'38px',fontFamily:'Arial',color:'#fff',fontStyle:'bold',stroke:'#000',strokeThickness:6}).setOrigin(0.5));
+                this.deathUI.add(this.add.text(CONFIG.WIDTH/2,CONFIG.HEIGHT/2-30,'Рекорд: '+hs,{fontSize:'26px',fontFamily:'Arial',color:'#ffdd00',fontStyle:'bold',stroke:'#000',strokeThickness:5}).setOrigin(0.5));
+                this.deathUI.add(this.add.text(CONFIG.WIDTH/2,CONFIG.HEIGHT/2+10,'Карта: '+this.mapConfig.name,{fontSize:'22px',fontFamily:'Arial',color:'#ff8800',fontStyle:'bold',stroke:'#000',strokeThickness:4}).setOrigin(0.5));
+                if(!this.adReviveUsed){const rBtn=UIHelper.createButton(this,CONFIG.WIDTH/2,CONFIG.HEIGHT/2+85,'РЕКЛАМА - ВОЗРОДИТЬСЯ',()=>this.revive(),340,60,0xff8800,'18px');this.deathUI.add(rBtn);}
+                if(this.freeMode){const rstBtn=UIHelper.createButton(this,CONFIG.WIDTH/2,CONFIG.HEIGHT/2+155,'ЗАНОВО',()=>this.scene.restart(),260,60,0x27ae60);this.deathUI.add(rstBtn);}
+                const menuBtn=UIHelper.createButton(this,CONFIG.WIDTH/2,CONFIG.HEIGHT/2+225,'МЕНЮ',()=>this.scene.start('MenuScene'),260,60,0xe74c3c);this.deathUI.add(menuBtn);
+            }
+            revive(){
+                this.adReviveUsed=true;this.isAlive=true;this.physics.resume();this.audio.playRevive();
+                if(this.deathUI){this.deathUI.destroy();this.deathUI=null;}
+                this.effects.floatingText(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,'ВОЗРОЖДЁН!','#00ff00');
+                this.obstacleGroups.forEach(g=>g.clear(true,true));
+                this.runner.setVelocity(0,0);this.runner.setPosition(150,CONFIG.HEIGHT-100);
+            }
+        }
+
+        // ====== ACHIEVEMENTS ======
+        class AchievementsScene extends ScrollableScene {
+            constructor(){super('AchievementsScene');}
+            create(){
+                this.cameras.main.setBackgroundColor('#1a1a2e');
+                if(this.textures.exists('panel_bg'))this.add.image(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,'panel_bg');
+                this.add.text(CONFIG.WIDTH/2,40,'ДОСТИЖЕНИЯ',{fontSize:'44px',fontFamily:'Arial',color:'#ffdd00',fontStyle:'bold',stroke:'#000',strokeThickness:5}).setOrigin(0.5);
+                const total=CONFIG.ACHIEVEMENTS.length;
+                const completed=CONFIG.ACHIEVEMENTS.filter(a=>a.check(saveManager.data)||saveManager.data.achievements[a.id]).length;
+                this.add.text(CONFIG.WIDTH/2,85,'Выполнено: '+completed+'/'+total,{fontSize:'22px',fontFamily:'Arial',color:'#aaa',fontStyle:'bold'}).setOrigin(0.5);
+                const barBg=this.add.rectangle(CONFIG.WIDTH/2,115,600,20,0x333333).setStrokeStyle(2,0x555555);
+                const barFill=this.add.rectangle(CONFIG.WIDTH/2-300+(600*completed/total)/2,115,600*completed/total,20,0xffdd00);
+                let y=160;
+                CONFIG.ACHIEVEMENTS.forEach(a=>{
+                    const un=a.check(saveManager.data)||saveManager.data.achievements[a.id];
+                    const claimed=saveManager.data.achievementsClaimed?.[a.id];
+                    const card=this.add.container(CONFIG.WIDTH/2,y);
+                    const bgColor=un?0x1a3a1a:0x2a2a2a;
+                    const borderColor=un?(claimed?0x666666:0xffdd00):0x444444;
+                    const cardBg=this.add.rectangle(0,0,900,90,bgColor,0.95).setStrokeStyle(2,borderColor);
+                    const glow=this.add.rectangle(0,0,900,90,Phaser.Display.Color.HexStringToColor(a.reward>=200?'#ff3366':a.reward>=150?'#ff8000':'#ffdd00').color,0.1);
+                    card.add([cardBg,glow]);
+                    card.add(this.add.text(-400,-15,a.name,{fontSize:'20px',fontFamily:'Arial',color:'#fff',fontStyle:'bold'}));
+                    card.add(this.add.text(-400,14,a.desc,{fontSize:'14px',fontFamily:'Arial',color:'#bbb'}));
+                    const badge=this.add.rectangle(260,0,70,26,0x000000,0.6).setStrokeStyle(1,0xffaa00);
+                    card.add(badge);
+                    card.add(this.add.text(260,0,'+'+a.reward,{fontSize:'13px',fontFamily:'Arial',color:'#ffaa00',fontStyle:'bold'}).setOrigin(0.5));
+                    if(un){
+                        if(!saveManager.data.achievements[a.id]){saveManager.data.achievements[a.id]=true;saveManager.save();}
+                        if(!claimed){
+                            const claimBtn = UIHelper.createSmallButton(this, 380, 0, 'ЗАБРАТЬ', ()=>{
+                                saveManager.claimAchievement(a.id);
+                                saveManager.add('coins',a.reward);
+                                this.scene.restart();
+                            }, 0xf1c40f, 130, 40, '14px');
+                            card.add(claimBtn);
+                        }else{
+                            card.add(this.add.text(380,0,'ПОЛУЧЕНО',{fontSize:'14px',fontFamily:'Arial',color:'#666',fontStyle:'bold'}).setOrigin(0.5));
+                        }
+                    }else{
+                        card.add(this.add.text(380,0,'ЗАКРЫТО',{fontSize:'14px',fontFamily:'Arial',color:'#ff4444',fontStyle:'bold'}).setOrigin(0.5));
+                    }
+                    y+=105;
+                });
+                this.enableScroll(y+60);
+                UIHelper.createSmallButton(this,120,CONFIG.HEIGHT-40,'НАЗАД',()=>this.scene.start('MenuScene'),0xe74c3c).setScrollFactor(0).setDepth(1000);
+            }
+        }
+
+        // ====== DAILY ======
+        class DailyRewardScene extends Phaser.Scene {
+            constructor(){super('DailyRewardScene');}
+            create(){
+                this.cameras.main.setBackgroundColor('#16213e');
+                if(this.textures.exists('panel_bg'))this.add.image(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,'panel_bg');
+                this.add.text(CONFIG.WIDTH/2,60,'ЕЖЕДНЕВНАЯ НАГРАДА',{fontSize:'42px',fontFamily:'Arial',color:'#ffdd00',fontStyle:'bold',stroke:'#000',strokeThickness:5}).setOrigin(0.5);
+                const today=new Date().toDateString(),lastDate=saveManager.get('lastLoginDate');
+                if(lastDate!==today){const y=new Date(Date.now()-86400000).toDateString();saveManager.set('loginStreak',lastDate===y?saveManager.get('loginStreak')+1:1);saveManager.set('lastLoginDate',today);}
+                const day=saveManager.get('loginStreak')%30||1,reward=CONFIG.DAILY_REWARDS[(day-1)%30],already=saveManager.get('dailyClaimed')?.[day]||false;
+                this.add.text(CONFIG.WIDTH/2,180,'ДЕНЬ '+day,{fontSize:'54px',fontFamily:'Arial',color:'#ffdd00',fontStyle:'bold',stroke:'#000',strokeThickness:8}).setOrigin(0.5);
+                this.add.text(CONFIG.WIDTH/2,280,reward.coins?reward.coins+' монет':'КОРОБКА: '+CONFIG.BOXES.find(b=>b.id===reward.box)?.name,{fontSize:'36px',fontFamily:'Arial',color:'#fff',fontStyle:'bold',stroke:'#000',strokeThickness:4}).setOrigin(0.5);
+                if(already){this.add.text(CONFIG.WIDTH/2,380,'УЖЕ ПОЛУЧЕНО',{fontSize:'32px',fontFamily:'Arial',color:'#4caf50',fontStyle:'bold',stroke:'#000',strokeThickness:4}).setOrigin(0.5);}
+                else{UIHelper.createButton(this,CONFIG.WIDTH/2,380,'ЗАБРАТЬ',()=>{if(saveManager.get('dailyClaimed')?.[day])return;if(reward.coins)saveManager.add('coins',reward.coins);else{const bi=CONFIG.BOXES.findIndex(b=>b.id===reward.box);if(bi>=0)this.scene.start('CaseOpenScene',{boxIndex:bi});}const c=saveManager.get('dailyClaimed')||{};c[day]=true;saveManager.set('dailyClaimed',c);this.scene.start('MenuScene');},360,85,0xf1c40f);}
+                UIHelper.createSmallButton(this,120,CONFIG.HEIGHT-40,'НАЗАД',()=>this.scene.start('MenuScene'),0xe74c3c);
+            }
+        }
+
+        // ====== SETTINGS ======
+        class SettingsScene extends Phaser.Scene {
+            constructor(){super('SettingsScene');}
+            create(){
+                this.cameras.main.setBackgroundColor('#1a1a2e');
+                if(this.textures.exists('panel_bg'))this.add.image(CONFIG.WIDTH/2,CONFIG.HEIGHT/2,'panel_bg');
+                this.add.text(CONFIG.WIDTH/2,80,'НАСТРОЙКИ',{fontSize:'48px',fontFamily:'Arial',color:'#fff',fontStyle:'bold',stroke:'#000',strokeThickness:6}).setOrigin(0.5);
+                const mBtn=UIHelper.createButton(this,CONFIG.WIDTH/2,260,'МУЗЫКА: ВКЛ',()=>{const e=!saveManager.get('settings').music;saveManager.set('settings',{...saveManager.get('settings'),music:e});mBtn.list[mBtn.list.length-1].setText('МУЗЫКА: '+(e?'ВКЛ':'ВЫКЛ'));},380,90,0x3498db);
+                const sBtn=UIHelper.createButton(this,CONFIG.WIDTH/2,380,'ЗВУКИ: ВКЛ',()=>{const e=!saveManager.get('settings').sfx;saveManager.set('settings',{...saveManager.get('settings'),sfx:e});sBtn.list[sBtn.list.length-1].setText('ЗВУКИ: '+(e?'ВКЛ':'ВЫКЛ'));},380,90,0x3498db);
+                UIHelper.createSmallButton(this,120,CONFIG.HEIGHT-40,'НАЗАД',()=>this.scene.start('MenuScene'),0xe74c3c);
+            }
+        }
+
+        new Phaser.Game({
+            type:Phaser.AUTO,width:CONFIG.WIDTH,height:CONFIG.HEIGHT,parent:'game-container',
+            render:{pixelArt:true,antialias:false,roundPixels:true},
+            scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+            scene:[BootScene,MenuScene,ShopScene,CaseOpenScene,SkinsScene,RunnerScene,AchievementsScene,DailyRewardScene,SettingsScene],
+            physics:{default:'arcade',arcade:{gravity:{y:900},debug:false}},backgroundColor:'#1a1a2e'
+        });
+    </script>
+</body>
+</html>
